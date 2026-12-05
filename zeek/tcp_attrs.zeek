@@ -71,6 +71,34 @@ redef record connection += {
     resp_tcp_options:   string &optional;
 };
 
+@ifdef ( TCP::raw_options )
+#returns CSV representation of tcp options
+#Zeek 8.2+: TCP::raw_options() reads the options of the current packet's TCP header wherever it is
+#(any link layer, VLANs, IPv6 extension headers, tunnels). With stop_at_eol=F it walks past
+#End of Option List like the parser below, so padding after EOL is still reported.
+#It stops at an option whose length is 0 or runs past the header; when the header length is
+#known and option bytes were left unparsed, 255 is appended to mark the error.
+function tcp_options_kinds(): string
+{
+    local kinds: vector of string;
+    local parsed = 0;
+    local opts = TCP::raw_options(F);
+
+    for ( i in opts )
+    {
+        local opt = opts[i];
+        kinds += cat(opt$kind);
+        parsed += opt$kind < 2 ? 1 : 2 + |opt$data|;
+    }
+
+    local hdr: raw_pkt_hdr = get_current_packet_header();
+    if ( hdr?$tcp && hdr$tcp$hl > 20 && parsed < hdr$tcp$hl - 20 )
+    {
+        kinds += "255";
+    }
+    return join_string_vec(kinds, ",");
+}
+@else
 #returns CSV representation of tcp options
 function tcp_options_kinds(): string
 {
@@ -136,6 +164,7 @@ function tcp_options_kinds(): string
     }
     return join_string_vec(kinds, ",");
 }
+@endif
 
 
 event connection_SYN_packet(c: connection, pkt: SYN_packet)
