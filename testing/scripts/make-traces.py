@@ -16,6 +16,7 @@ from scapy.all import (GRE, IP, PPP, Loopback, UDP, VXLAN, CookedLinux, Dot1Q, E
                        IPv6ExtHdrHopByHop, PPPoE, Raw, wrpcap)
 from scapy.contrib.mpls import MPLS
 from scapy.layers.tls.handshake import TLSClientHello, TLSServerHello, TLSServerHelloDone
+from scapy.layers.tls.extensions import TLS_Ext_ALPN, ProtocolName
 from scapy.layers.tls.record import TLS, TLSChangeCipherSpec
 
 OUT = Path(sys.argv[1])
@@ -200,6 +201,17 @@ def main():
             (0.040, False, b"250-mail.test\r\n250 STARTTLS\r\n"), (0.002, True, b"STARTTLS\r\n"),
             (0.040, False, b"220 2.0.0 Ready to start TLS\r\n")]
     write("smtp-starttls.pcap", tls_conn(44001, 25, smtp))
+
+    # A ServerHello whose ALPN extension has an empty protocol list (invalid, but possible on the wire)
+    c, s = "10.5.0.1", "10.5.0.2"
+    ch = bytes(TLS(version=0x0301, msg=[TLSClientHello(version=0x0303, ciphers=[0x002f],
+                                                       ext=[TLS_Ext_ALPN(protocols=[ProtocolName(protocol=b"h2")])])]))
+    sh = bytes(TLSServerHello(version=0x0303, cipher=0x002f, ext=[TLS_Ext_ALPN(protocols=[])]))
+    rec = struct.pack("!BHH", 22, 0x0303, len(sh)) + sh + bytes(TLS(version=0x0303, msg=[TLSServerHelloDone()]))
+    frames = [(t, Ether() / ip_pkt(c, s, o, ttl, seg)) for t, o, ttl, seg in handshake(c, s, 45000, 443)]
+    frames.append((T0 + 0.044, Ether() / ip_pkt(c, s, True, 64, tcp(45000, 443, 1001, 5001, PSH | ACK, payload=ch))))
+    frames.append((T0 + 0.1, Ether() / ip_pkt(c, s, False, 57, tcp(443, 45000, 5001, 1001 + len(ch), PSH | ACK, payload=rec))))
+    write("tls-alpn-empty-server.pcap", frames)
 
 
 if __name__ == "__main__":

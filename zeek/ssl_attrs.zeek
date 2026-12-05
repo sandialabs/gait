@@ -182,8 +182,9 @@ event ssl_extension_application_layer_protocol_negotiation(c: connection, is_ori
     if (is_orig)
     {
         c$ssl_attrs$orig_apln = filter_grease_str(protocols);
-    } else
+    } else if (|protocols| > 0)
     {
+        #the server's list should hold exactly one protocol, but it can be empty on the wire
         c$ssl_attrs$resp_apln = protocols[0];
     }
 }
