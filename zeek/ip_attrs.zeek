@@ -98,6 +98,10 @@ event new_connection(c: connection)
         {
             c$resp_ttl = ttl;
         }
+        if (c?$conn)
+        {
+            tcp_attrs::set_conn_fields(c);
+        }
         #Comment line below to disable resp_ttl collection (expensive)
         #ConnThreshold::set_packets_threshold(c, 1, F);
     }

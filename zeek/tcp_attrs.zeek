@@ -41,6 +41,13 @@
 
 module tcp_attrs;
 
+export {
+    #Copies the attributes collected so far into c$conn. Called when they are observed (on Zeek
+    #versions where c$conn exists from the start of the connection, so records logged before the
+    #connection ends, such as conn_long, include them) and again when the connection is removed.
+    global set_conn_fields: function(c: connection);
+}
+
 redef record Conn::Info += {
     orig_win_size:      count &optional &log;
     orig_win_scale:     int &optional &log;
@@ -211,9 +218,15 @@ event connection_SYN_packet(c: connection, pkt: SYN_packet)
             c$resp_tcp_options = kinds;
         }
     }
+
+    if (c?$conn)
+    {
+        set_conn_fields(c);
+    }
 }
 
-event connection_state_remove(c: connection)
+#copy collected attributes into the conn log record
+function set_conn_fields(c: connection)
 {
     if (c?$orig_win_size)
     {
@@ -263,6 +276,11 @@ event connection_state_remove(c: connection)
     {
         c$conn$resp_tcp_options = c$resp_tcp_options;
     }
+}
+
+event connection_state_remove(c: connection)
+{
+    set_conn_fields(c);
 }
 
 
