@@ -70,13 +70,33 @@ event new_connection(c: connection)
     if (get_port_transport_proto(c$id$orig_p) != tcp)
     {
         #conns that aren't tcp
+        #The first packet isn't always the originator's: Zeek can flip the connection (e.g. a UDP
+        #reply seen before its request). For tunneled connections the header is the outer one.
+        #So use the TTL only if the header's addresses are this connection's, for the side that sent it.
+        local src: addr;
+        local dst: addr;
+        local ttl: count;
         hdr = get_current_packet_header();
         if (hdr?$ip)
         {
-            c$orig_ttl = hdr$ip$ttl;
+            src = hdr$ip$src;
+            dst = hdr$ip$dst;
+            ttl = hdr$ip$ttl;
         } else if (hdr?$ip6)
         {
-            c$orig_ttl = hdr$ip6$hlim;
+            src = hdr$ip6$src;
+            dst = hdr$ip6$dst;
+            ttl = hdr$ip6$hlim;
+        } else
+        {
+            return;
+        }
+        if (src == c$id$orig_h && dst == c$id$resp_h)
+        {
+            c$orig_ttl = ttl;
+        } else if (src == c$id$resp_h && dst == c$id$orig_h)
+        {
+            c$resp_ttl = ttl;
         }
         #Comment line below to disable resp_ttl collection (expensive)
         #ConnThreshold::set_packets_threshold(c, 1, F);
