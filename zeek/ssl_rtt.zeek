@@ -80,7 +80,9 @@ event ssl_plaintext_data(c: connection, is_orig: bool, record_version: count, co
         if (c$ssl_rtt$state == 0)
         {
             #see if end of tcp connection is set
-            if (c?$tcp_handshake_duration)
+            #skip it if the server sent data before the Client Hello (STARTTLS, or a proxy's
+            #CONNECT response): then the delay includes that exchange, not just the client's
+            if (c?$tcp_handshake_duration && c$resp$size == 0)
             {
                 c$ssl$orig_hello_delay = network_time() - (c$start_time + c$tcp_handshake_duration);
             }
