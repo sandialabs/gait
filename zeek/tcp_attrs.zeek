@@ -179,7 +179,9 @@ event connection_SYN_packet(c: connection, pkt: SYN_packet)
     local kinds: string;
 
     #make sure this is first SYN packet in each side of connection
-    if (pkt$is_orig == T && c$orig$num_pkts == 0)
+    #(tracked with the fields set below: whether c$orig$num_pkts/c$resp$num_pkts already count
+    #the current packet depends on what other scripts do, e.g. setting a ConnThreshold)
+    if (pkt$is_orig == T && ! c?$orig_win_size)
     {
         c$orig_win_size = pkt$win_size;
         if (pkt$win_scale > -1)
@@ -199,7 +201,7 @@ event connection_SYN_packet(c: connection, pkt: SYN_packet)
         }
     }
     
-    if (pkt$is_orig == F && c$resp$num_pkts == 0)
+    if (pkt$is_orig == F && ! c?$resp_win_size)
     {
         c$resp_win_size = pkt$win_size;
         if (pkt$win_scale > -1)
