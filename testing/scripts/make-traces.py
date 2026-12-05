@@ -142,6 +142,14 @@ def main():
          / IP(src=s, dst=c, ttl=252) / UDP(sport=53, dport=42003) / Raw(dns_r)),
     ])
 
+    # The same on one host (loopback): both ends have the same address, so only the ports tell
+    # which side sent the first packet (the reply, TTL 253; the query has TTL 61).
+    lo = "127.0.0.1"
+    write("udp-ttl-same-host.pcap", [
+        (T0, Ether() / IP(src=lo, dst=lo, ttl=253) / UDP(sport=53, dport=42011) / Raw(dns_r)),
+        (T0 + 0.5, Ether() / IP(src=lo, dst=lo, ttl=61) / UDP(sport=42011, dport=53) / Raw(dns_q)),
+    ])
+
     # A TCP connection that stays open for 30 minutes (one small exchange per minute)
     c, s = "10.3.0.1", "10.3.0.2"
     frames = [(t, Ether() / ip_pkt(c, s, o, ttl, seg)) for t, o, ttl, seg in handshake(c, s, 43000, 8443)]

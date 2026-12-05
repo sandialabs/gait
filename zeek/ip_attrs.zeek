@@ -91,10 +91,13 @@ event new_connection(c: connection)
         {
             return;
         }
-        if (src == c$id$orig_h && dst == c$id$resp_h)
+        #with UDP the ports must match too, which tells the sides apart when both have the same address
+        if (src == c$id$orig_h && dst == c$id$resp_h &&
+            (! hdr?$udp || (hdr$udp$sport == c$id$orig_p && hdr$udp$dport == c$id$resp_p)))
         {
             c$orig_ttl = ttl;
-        } else if (src == c$id$resp_h && dst == c$id$orig_h)
+        } else if (src == c$id$resp_h && dst == c$id$orig_h &&
+                   (! hdr?$udp || (hdr$udp$sport == c$id$resp_p && hdr$udp$dport == c$id$orig_p)))
         {
             c$resp_ttl = ttl;
         }
