@@ -50,6 +50,10 @@ event connection_first_ACK(c: connection)
     #Currently not accounting for TCP Fast open but will do so in future patches. 
     #check for "normal" tcp handshake (weeds out some connections where RTT can't be calculated accurately):
     c$tcp_handshake_duration = network_time() - c$start_time;
+    if (c?$conn)
+    {
+        c$conn$tcp_handshake_duration = c$tcp_handshake_duration;
+    }
 }
 
 event connection_state_remove(c: connection)

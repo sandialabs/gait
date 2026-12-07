@@ -41,6 +41,13 @@
 
 module tcp_attrs;
 
+export {
+    #Copies the attributes collected so far into c$conn. Called when they are observed (on Zeek
+    #versions where c$conn exists from the start of the connection, so records logged before the
+    #connection ends, such as conn_long, include them) and again when the connection is removed.
+    global set_conn_fields: function(c: connection);
+}
+
 redef record Conn::Info += {
     orig_win_size:      count &optional &log;
     orig_win_scale:     int &optional &log;
@@ -71,6 +78,34 @@ redef record connection += {
     resp_tcp_options:   string &optional;
 };
 
+@ifdef ( TCP::raw_options )
+#returns CSV representation of tcp options
+#Zeek 8.2+: TCP::raw_options() reads the options of the current packet's TCP header wherever it is
+#(any link layer, VLANs, IPv6 extension headers, tunnels). With stop_at_eol=F it walks past
+#End of Option List like the parser below, so padding after EOL is still reported.
+#It stops at an option whose length is 0 or runs past the header; when the header length is
+#known and option bytes were left unparsed, 255 is appended to mark the error.
+function tcp_options_kinds(): string
+{
+    local kinds: vector of string;
+    local parsed = 0;
+    local opts = TCP::raw_options(F);
+
+    for ( i in opts )
+    {
+        local opt = opts[i];
+        kinds += cat(opt$kind);
+        parsed += opt$kind < 2 ? 1 : 2 + |opt$data|;
+    }
+
+    local hdr: raw_pkt_hdr = get_current_packet_header();
+    if ( hdr?$tcp && hdr$tcp$hl > 20 && parsed < hdr$tcp$hl - 20 )
+    {
+        kinds += "255";
+    }
+    return join_string_vec(kinds, ",");
+}
+@else
 #returns CSV representation of tcp options
 function tcp_options_kinds(): string
 {
@@ -136,6 +171,7 @@ function tcp_options_kinds(): string
     }
     return join_string_vec(kinds, ",");
 }
+@endif
 
 
 event connection_SYN_packet(c: connection, pkt: SYN_packet)
@@ -143,7 +179,9 @@ event connection_SYN_packet(c: connection, pkt: SYN_packet)
     local kinds: string;
 
     #make sure this is first SYN packet in each side of connection
-    if (pkt$is_orig == T && c$orig$num_pkts == 0)
+    #(tracked with the fields set below: whether c$orig$num_pkts/c$resp$num_pkts already count
+    #the current packet depends on what other scripts do, e.g. setting a ConnThreshold)
+    if (pkt$is_orig == T && ! c?$orig_win_size)
     {
         c$orig_win_size = pkt$win_size;
         if (pkt$win_scale > -1)
@@ -163,7 +201,7 @@ event connection_SYN_packet(c: connection, pkt: SYN_packet)
         }
     }
     
-    if (pkt$is_orig == F && c$resp$num_pkts == 0)
+    if (pkt$is_orig == F && ! c?$resp_win_size)
     {
         c$resp_win_size = pkt$win_size;
         if (pkt$win_scale > -1)
@@ -182,9 +220,15 @@ event connection_SYN_packet(c: connection, pkt: SYN_packet)
             c$resp_tcp_options = kinds;
         }
     }
+
+    if (c?$conn)
+    {
+        set_conn_fields(c);
+    }
 }
 
-event connection_state_remove(c: connection)
+#copy collected attributes into the conn log record
+function set_conn_fields(c: connection)
 {
     if (c?$orig_win_size)
     {
@@ -234,6 +278,11 @@ event connection_state_remove(c: connection)
     {
         c$conn$resp_tcp_options = c$resp_tcp_options;
     }
+}
+
+event connection_state_remove(c: connection)
+{
+    set_conn_fields(c);
 }
 
 
